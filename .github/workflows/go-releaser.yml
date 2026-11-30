@@ -275,6 +275,8 @@ jobs:
           uses: actions/checkout@v7
           with:
             path: cli
+            # Pushes made with GITHUB_TOKEN don't trigger workflows, so the push-only required checks would never report
+            token: ${{ secrets.INTEGRATIONS_MD_BOT_TOKEN }}
 
         - name: Setup cli repo
           working-directory: cli
@@ -308,7 +310,7 @@ jobs:
             add: releases.json
             push: false
 
-        - run: git push --repo https:/octobob:$INTEGRATIONS_TOKEN@github.com/OctopusDeploy/cli.git --set-upstream origin $BRANCH_NAME
+        - run: git push --set-upstream origin "$BRANCH_NAME"
           working-directory: cli
 
         - name: Create PR
