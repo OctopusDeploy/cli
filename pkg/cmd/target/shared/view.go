@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/OctopusDeploy/cli/pkg/cmd"
+	"github.com/OctopusDeploy/cli/pkg/constants"
 	"github.com/OctopusDeploy/cli/pkg/machinescommon"
 	"github.com/OctopusDeploy/cli/pkg/output"
 	"github.com/OctopusDeploy/cli/pkg/util"
@@ -65,6 +66,14 @@ func ViewRun(opts *ViewOptions, contributeEndpoint ContributeEndpointCallback, d
 		for _, r := range newRows {
 			data = append(data, r)
 		}
+	}
+
+	if output.ResolveOutputFormat(opts.Command) == constants.OutputFormatJson {
+		return output.PrintResource(target, opts.Command, output.Mappers[*machines.DeploymentTarget]{
+			Json: func(target *machines.DeploymentTarget) any {
+				return GetDeploymentTargetAsJson(opts.Dependencies, target)
+			},
+		})
 	}
 
 	environmentMap, err := GetEnvironmentMap(opts.Client)
