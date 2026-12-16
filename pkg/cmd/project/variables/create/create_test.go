@@ -177,6 +177,33 @@ func TestPromptMissing_PromptedVariableForSelectOptions(t *testing.T) {
 	assert.Equal(t, []string{"value1|display 1", "value2|display 2"}, opts.PromptSelectOptions.Value)
 }
 
+func TestCreateRun_DropdownOptionWithoutDescriptionReturnsError(t *testing.T) {
+	flags := create.NewCreateFlags()
+	flags.Name.Value = "Region"
+	flags.Value.Value = "eu"
+	flags.Type.Value = create.TypeText
+	flags.IsPrompted.Value = true
+	flags.PromptType.Value = create.PromptTypeDropdown
+	flags.PromptSelectOptions.Value = []string{"eu|Europe", "us"}
+	flags.Project.Value = "Project"
+	opts := create.NewCreateOptions(flags, &cmd.Dependencies{NoPrompt: true})
+	opts.GetProjectCallback = func(identifier string) (*projects.Project, error) {
+		return projects.NewProject("Project", "Lifecycles-1", "ProjectGroups-1"), nil
+	}
+	opts.GetProjectVariables = func(projectId string) (*variables.VariableSet, error) {
+		return &variables.VariableSet{
+			OwnerID:     "Projects-1",
+			ScopeValues: &variables.VariableScopeValues{},
+			SpaceID:     "Spaces-1",
+			Variables:   []*variables.Variable{},
+		}, nil
+	}
+
+	err := create.CreateRun(opts)
+
+	assert.EqualError(t, err, "invalid prompt-dropdown-option value 'us'; expected format value|description")
+}
+
 func TestPromptVersionControl_NoFlagsSupplied_ExistingBranch(t *testing.T) {
 	pa := []*testutil.PA{
 		testutil.NewInputPrompt("GitRef", "The GitRef where the variable is stored", "refs/heads/main"),

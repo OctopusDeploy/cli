@@ -267,8 +267,13 @@ func GetSelectOptions(t *actiontemplates.ActionTemplateParameter) []*selectors.S
 	var selectionOptions []*selectors.SelectOption[string]
 	options := t.DisplaySettings["Octopus.SelectOptions"]
 	for _, l := range strings.Split(options, "\n") {
-		o := strings.Split(l, "|")
-		selectionOptions = append(selectionOptions, selectors.NewSelectOption[string](o[0], o[1]))
+		// split on the first '|' only, as go-octopusdeploy does, so the display name may contain '|'.
+		// Lines without a '|' (such as a trailing blank line) are not valid options and are skipped.
+		value, displayName, found := strings.Cut(strings.TrimSuffix(l, "\r"), "|")
+		if !found {
+			continue
+		}
+		selectionOptions = append(selectionOptions, selectors.NewSelectOption[string](value, displayName))
 	}
 
 	return selectionOptions

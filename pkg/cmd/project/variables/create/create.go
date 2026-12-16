@@ -202,7 +202,10 @@ func CreateRun(opts *CreateOptions) error {
 			IsRequired:  opts.PromptRequired.Value,
 		}
 
-		selectOptions := parseSelectOptions(opts, promptControlType)
+		selectOptions, err := parseSelectOptions(opts, promptControlType)
+		if err != nil {
+			return err
+		}
 		newVariable.Prompt.DisplaySettings = resources.NewDisplaySettings(promptControlType, selectOptions)
 	}
 
@@ -419,21 +422,25 @@ func projectSelector(questionText string, getAllProjectsCallback shared.GetAllPr
 	return question.SelectMap(ask, questionText, existingProjects, func(p *projects.Project) string { return p.GetName() })
 }
 
-func parseSelectOptions(opts *CreateOptions, controlType resources.ControlType) []*resources.SelectOption {
+func parseSelectOptions(opts *CreateOptions, controlType resources.ControlType) ([]*resources.SelectOption, error) {
 	options := []*resources.SelectOption{}
 	if controlType != resources.ControlTypeSelect {
-		return options
+		return options, nil
 	}
 
 	for _, selectOption := range opts.PromptSelectOptions.Value {
-		o := strings.Split(selectOption, "|")
+		// split on the first '|' only, so the description may itself contain '|'
+		value, description, found := strings.Cut(selectOption, "|")
+		if !found {
+			return nil, fmt.Errorf("invalid %s value '%s'; expected format value|description", FlagPromptSelectOptions, selectOption)
+		}
 		options = append(options, &resources.SelectOption{
-			Value:       o[0],
-			DisplayName: o[1],
+			Value:       value,
+			DisplayName: description,
 		})
 	}
 
-	return options
+	return options, nil
 }
 
 func mapVariableType(varType string) (string, error) {
