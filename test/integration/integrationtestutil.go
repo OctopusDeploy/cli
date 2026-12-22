@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"runtime"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client/ratelimit"
 
 	"github.com/OctopusDeploy/cli/pkg/output"
 )
@@ -28,7 +30,8 @@ func GetApiClient(spaceId string) (*client.Client, error) {
 		os.Exit(999)
 	}
 
-	return client.NewClient(nil, apiUrl, apiKey, spaceId)
+	rateLimitedHttpClient := ratelimit.NewHttpClient(&http.Client{}, ratelimit.DefaultOptions())
+	return client.NewClient(rateLimitedHttpClient, apiUrl, apiKey, spaceId)
 }
 
 func GetCliPath() (cliPath string, cliDir string, err error) {
