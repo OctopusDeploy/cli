@@ -184,7 +184,7 @@ func NewCmdDeploy(f factory.Factory) *cobra.Command {
 
 	flags.StringVarP(&deployFlags.Project.Value, deployFlags.Project.Name, "p", "", "Name or ID of the project to deploy the release from")
 	flags.StringVarP(&deployFlags.ReleaseVersion.Value, deployFlags.ReleaseVersion.Name, "", "", "Release version to deploy")
-	flags.StringArrayVarP(&deployFlags.Environments.Value, deployFlags.Environments.Name, "e", nil, "Deploy to this environment (can be specified multiple times)")
+	flags.StringArrayVarP(&deployFlags.Environments.Value, deployFlags.Environments.Name, "e", nil, "Name or ID of the environment to deploy to (can be specified multiple times)")
 
 	// flags aliases for compat with old .NET CLI
 	flagAliases := make(map[string][]string, 10)
@@ -201,7 +201,7 @@ func NewCmdDeploy(f factory.Factory) *cobra.Command {
 }
 
 func AddCommonFlagsAndAliases(flags *pflag.FlagSet, deployFlags *CommonDeployFlags, aliasMap map[string][]string) {
-	flags.StringArrayVarP(&deployFlags.Tenants.Value, deployFlags.Tenants.Name, "", nil, "Deploy to this tenant (can be specified multiple times)")
+	flags.StringArrayVarP(&deployFlags.Tenants.Value, deployFlags.Tenants.Name, "", nil, "Name or ID of the tenant to deploy to (can be specified multiple times)")
 	flags.StringArrayVarP(&deployFlags.TenantTags.Value, deployFlags.TenantTags.Name, "", nil, "Deploy to tenants matching this tag (can be specified multiple times). Format is 'Tag Set Name/Tag Name', such as 'Regions/South'.")
 	flags.StringVarP(&deployFlags.DeployAt.Value, deployFlags.DeployAt.Name, "", "", "Deploy at a later time. Deploy now if omitted. TODO date formats and timezones!")
 	flags.StringVarP(&deployFlags.MaxQueueTime.Value, deployFlags.MaxQueueTime.Name, "", "", "Cancel the deployment if it hasn't started within this time period.")
@@ -763,10 +763,11 @@ func selectDeploymentEnvironmentsForLifecycleChannel(octopus *octopusApiClient.C
 			}
 			options.Environments = []string{selectedEnvironment.Name} // executions api allows env names, so let's use these instead so they look nice in generated automationcmd
 		} else {
-			selectedEnvironment, err = selectors.FindEnvironment(octopus, options.Environments[0])
+			foundEnvironments, err := executionscommon.FindEnvironments(octopus, options.Environments[:1])
 			if err != nil {
 				return nil, err
 			}
+			selectedEnvironment = foundEnvironments[0]
 			_, _ = fmt.Fprintf(stdout, "Environment %s\n", output.Cyan(selectedEnvironment.Name))
 		}
 		selectedEnvironments = []*environments.Environment{selectedEnvironment}

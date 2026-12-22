@@ -326,6 +326,8 @@ func TestPromoteRelease_Success(t *testing.T) {
 				Items: []*dashboard.DashboardItem{dashboardItem},
 			})
 
+			api.ExpectRequest(t, "GET", "/api/"+spaceID+"/environments/Environments-14").RespondWith(uatEnvironment)
+
 			// Deploy the release to staging and UAT
 			req := api.ExpectRequest(t, "POST", "/api/"+spaceID+"/deployments/create/untenanted/v1")
 			requestBody, err := testutil.ReadJson[deployments.CreateDeploymentUntenantedCommandV1](req.Request.Body)
@@ -333,7 +335,7 @@ func TestPromoteRelease_Success(t *testing.T) {
 
 			assert.Equal(t, deployments.CreateDeploymentUntenantedCommandV1{
 				ReleaseVersion:   release19.Version,
-				EnvironmentNames: []string{stagingEnvironment.Name, uatEnvironment.ID},
+				EnvironmentNames: []string{stagingEnvironment.Name, uatEnvironment.Name},
 				CreateExecutionAbstractCommandV1: deployments.CreateExecutionAbstractCommandV1{
 					SpaceID:         spaceID,
 					ProjectIDOrName: fireProject.Name,

@@ -78,6 +78,15 @@ func runbookRun(octopus *client.Client, space *spaces.Space, input any) error {
 		return errors.New("environment(s) must be specified")
 	}
 
+	environmentNames, err := resolveEnvironmentNames(octopus, space.ID, params.Environments)
+	if err != nil {
+		return err
+	}
+	tenantNames, err := resolveTenantNames(octopus, space.ID, params.Tenants)
+	if err != nil {
+		return err
+	}
+
 	// common properties
 	abstractCmd := deployments.CreateExecutionAbstractCommandV1{
 		SpaceID:                space.ID,
@@ -110,8 +119,8 @@ func runbookRun(octopus *client.Client, space *spaces.Space, input any) error {
 
 	runCommand := runbooks.NewRunbookRunCommandV1(space.ID, params.ProjectName)
 	runCommand.RunbookName = params.RunbookName
-	runCommand.EnvironmentNames = params.Environments
-	runCommand.Tenants = params.Tenants
+	runCommand.EnvironmentNames = environmentNames
+	runCommand.Tenants = tenantNames
 	runCommand.TenantTags = params.TenantTags
 	runCommand.Snapshot = params.Snapshot
 
@@ -160,6 +169,15 @@ func gitRunbookRun(octopus *client.Client, space *spaces.Space, input any) error
 		return errors.New("git reference must be specified")
 	}
 
+	environmentNames, err := resolveEnvironmentNames(octopus, space.ID, params.Environments)
+	if err != nil {
+		return err
+	}
+	tenantNames, err := resolveTenantNames(octopus, space.ID, params.Tenants)
+	if err != nil {
+		return err
+	}
+
 	// common properties
 	abstractCmd := deployments.CreateExecutionAbstractCommandV1{
 		SpaceID:                space.ID,
@@ -192,8 +210,8 @@ func gitRunbookRun(octopus *client.Client, space *spaces.Space, input any) error
 
 	runCommand := runbooks.NewGitRunbookRunCommandV1(space.ID, params.ProjectName)
 	runCommand.RunbookName = params.RunbookName
-	runCommand.EnvironmentNames = params.Environments
-	runCommand.Tenants = params.Tenants
+	runCommand.EnvironmentNames = environmentNames
+	runCommand.Tenants = tenantNames
 	runCommand.TenantTags = params.TenantTags
 	runCommand.GitRef = params.GitReference
 
