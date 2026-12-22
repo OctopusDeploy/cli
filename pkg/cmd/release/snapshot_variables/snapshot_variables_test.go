@@ -159,7 +159,7 @@ func TestReleaseSnapshotVariables(t *testing.T) {
 			assert.Contains(t, stdOut.String(), "Successfully updated variable snapshot for release '2.1'")
 			assert.Contains(t, stdOut.String(), "Automation Command:")
 			assert.Contains(t, stdOut.String(), "--project 'Fire Project'")
-			assert.Contains(t, stdOut.String(), "--version '2.1'")
+			assert.Contains(t, stdOut.String(), "--version 2.1")
 		}},
 	}
 

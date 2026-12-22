@@ -2,6 +2,8 @@ package flag
 
 import (
 	"fmt"
+	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -57,30 +59,61 @@ func New[T any](name string, secure bool) *Flag[T] {
 	}
 }
 
+var (
+	safeUnquotedInEveryShell      = regexp.MustCompile(`^[A-Za-z0-9_./:][A-Za-z0-9_./:-]*$`)
+	unsafeInWindowsDoubleQuotes   = regexp.MustCompile("[\"$`“”„\r\n]|\\\\$")
+	powerShellSingleQuoteEscaping = strings.NewReplacer("'", "''", "‘", "‘‘", "’", "’’", "‚", "‚‚", "‛", "‛‛")
+)
+
+func quoteValue(goos string, value string) string {
+	switch {
+	case safeUnquotedInEveryShell.MatchString(value):
+		return value
+	case goos != "windows":
+		return quoteForUnixShells(value)
+	case unsafeInWindowsDoubleQuotes.MatchString(value):
+		return quoteForPowerShellOnly(value)
+	default:
+		return quoteForCmdAndPowerShell(value)
+	}
+}
+
+func quoteForUnixShells(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+func quoteForCmdAndPowerShell(value string) string {
+	return `"` + value + `"`
+}
+
+func quoteForPowerShellOnly(value string) string {
+	return "'" + powerShellSingleQuoteEscaping.Replace(value) + "'"
+}
+
 // GenerateAutomationCmd generates the command that can be used to achive
 // the same results with the CLI in automation mode.
 func GenerateAutomationCmd(cmdPath string, space string, flags ...Generatable) string {
 	autoCmd := cmdPath
 	if space != "" {
-		autoCmd += fmt.Sprintf(" --space '%s'", strings.ReplaceAll(space, "'", "'\\''"))
+		autoCmd += fmt.Sprintf(" --space %s", quoteValue(runtime.GOOS, space))
 	}
 	for _, flag := range flags {
 		switch value := flag.GetValue().(type) {
 		case string:
 			if value != "" {
 				if flag.IsSecure() {
-					autoCmd += fmt.Sprintf(" --%s '***'", flag.GetName())
+					autoCmd += fmt.Sprintf(" --%s %s", flag.GetName(), quoteValue(runtime.GOOS, "***"))
 					continue
 				}
-				autoCmd += fmt.Sprintf(" --%s '%s'", flag.GetName(), strings.ReplaceAll(value, "'", "'\\''"))
+				autoCmd += fmt.Sprintf(" --%s %s", flag.GetName(), quoteValue(runtime.GOOS, value))
 			}
 		case []string:
 			for _, val := range value {
 				if flag.IsSecure() {
-					autoCmd += fmt.Sprintf(" --%s '***'", flag.GetName())
+					autoCmd += fmt.Sprintf(" --%s %s", flag.GetName(), quoteValue(runtime.GOOS, "***"))
 					continue
 				}
-				autoCmd += fmt.Sprintf(" --%s '%s'", flag.GetName(), strings.ReplaceAll(val, "'", "'\\''"))
+				autoCmd += fmt.Sprintf(" --%s %s", flag.GetName(), quoteValue(runtime.GOOS, val))
 			}
 		case bool:
 			if value {
