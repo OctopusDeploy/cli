@@ -802,6 +802,68 @@ func TestDeployCreate_AskQuestions(t *testing.T) {
 			}, options)
 		}},
 
+		{"environment and tenant picked up by ID from cmdline in a tenanted project", func(t *testing.T, api *testutil.MockHttpServer, qa *testutil.AskMocker, stdout *bytes.Buffer) {
+			options := &executor.TaskOptionsDeployRelease{
+				ProjectName:    "fire project",
+				ReleaseVersion: "1.9",
+				Environments:   []string{devEnvironment.ID},
+				BaseTaskOptionsDeployRelease: executor.BaseTaskOptionsDeployRelease{
+					Tenants: []string{cokeTenant.ID},
+				},
+			}
+
+			errReceiver := testutil.GoBegin(func() error {
+				defer testutil.Close(api, qa)
+				octopus, _ := octopusApiClient.NewClient(testutil.NewMockHttpClientWithTransport(api), serverUrl, placeholderApiKey, "")
+				return deploy.AskQuestions(octopus, stdout, qa.AsAsker(), space1, options, now)
+			})
+
+			api.ExpectRequest(t, "GET", "/api/").RespondWith(rootResource)
+			api.ExpectRequest(t, "GET", "/api/spaces").RespondWith(rootResource)
+
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/projects/fire project").RespondWithStatus(404, "NotFound", nil)
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/projects?partialName=fire+project").
+				RespondWith(resources.Resources[*projects.Project]{
+					Items: []*projects.Project{fireProjectTenanted},
+				})
+
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/projects/"+fireProjectID+"/releases/"+release19.Version).RespondWith(release19)
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/channels/"+altChannel.ID).RespondWith(altChannel)
+			api.ExpectRequest(t, "GET", "/api/configuration/feature-toggles?Name=indicate-missing-packages-for-release").RespondWith(&configuration.FeatureToggleConfigurationResponse{
+				FeatureToggles: []configuration.ConfiguredFeatureToggle{
+					{
+						Name:      "indicate-missing-packages-for-release",
+						IsEnabled: false,
+					},
+				},
+			})
+
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/environments/all").RespondWith([]*environments.Environment{scratchEnvironment, devEnvironment})
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/variables/"+variableSnapshotNoVars.ID).RespondWith(&variableSnapshotNoVars)
+
+			emptyDeploymentPreviews := fixtures.EmptyDeploymentPreviews()
+			api.ExpectRequest(t, "POST", "/api/Spaces-1/releases/"+release19.ID+"/deployments/previews").RespondWith(&emptyDeploymentPreviews)
+
+			q := qa.ExpectQuestion(t, &survey.Select{
+				Message: "Change additional options?",
+				Options: []string{"Proceed to deploy", "Change"},
+			})
+			assert.Contains(t, stdout.String(), heredoc.Doc(`
+				Project Fire Project
+				Release 1.9
+				Environment dev
+			`))
+			assert.Regexp(t, "Additional Options", stdout.String())
+			_ = q.AnswerWith("Proceed to deploy")
+
+			stdout.Reset()
+
+			err := <-errReceiver
+			assert.Nil(t, err)
+			assert.Equal(t, []string{devEnvironment.ID}, options.Environments)
+			assert.Equal(t, []string{cokeTenant.ID}, options.Tenants)
+		}},
+
 		{"tenants and tags in a maybe tenanted project (choosing tenanted)", func(t *testing.T, api *testutil.MockHttpServer, qa *testutil.AskMocker, stdout *bytes.Buffer) {
 			options := &executor.TaskOptionsDeployRelease{
 				ProjectName:    "fire project",
@@ -2046,6 +2108,37 @@ func TestDeployCreate_AutomationMode(t *testing.T) {
 				
 				View this release on Octopus Deploy: http://server/app#/Spaces-1/releases/%s
 				`, release10.ID), stdOut.String())
+			assert.Equal(t, "", stdErr.String())
+		}},
+
+		{"release deploy specifying project, environment and tenant by ID", func(t *testing.T, api *testutil.MockHttpServer, rootCmd *cobra.Command, stdOut *bytes.Buffer, stdErr *bytes.Buffer) {
+			cmdReceiver := testutil.GoBegin2(func() (*cobra.Command, error) {
+				defer api.Close()
+				rootCmd.SetArgs([]string{"release", "deploy", "--project", fireProjectID, "--version", "1.0", "--environment", "Environments-12", "--tenant", "Tenants-29", "--output-format", "basic"})
+				return rootCmd.ExecuteC()
+			})
+
+			api.ExpectRequest(t, "GET", "/api/").RespondWith(rootResource)
+			api.ExpectRequest(t, "GET", "/api/Spaces-1").RespondWith(rootResource)
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/projects/"+fireProjectID).RespondWith(fireProject)
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/environments/Environments-12").RespondWith(fixtures.NewEnvironment("Spaces-1", "Environments-12", "dev"))
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/tenants/Tenants-29").RespondWith(fixtures.NewTenant("Spaces-1", "Tenants-29", "Coke"))
+
+			req := api.ExpectRequest(t, "POST", "/api/Spaces-1/deployments/create/tenanted/v1")
+			requestBody, err := testutil.ReadJson[deployments.CreateDeploymentTenantedCommandV1](req.Request.Body)
+			assert.Nil(t, err)
+			assert.Equal(t, "dev", requestBody.EnvironmentName)
+			assert.Equal(t, []string{"Coke"}, requestBody.Tenants)
+
+			req.RespondWith(&deployments.CreateDeploymentResponseV1{
+				DeploymentServerTasks: []*deployments.DeploymentServerTask{
+					{DeploymentID: "Deployments-203", ServerTaskID: "ServerTasks-29394"},
+				},
+			})
+
+			_, err = testutil.ReceivePair(cmdReceiver)
+			assert.Nil(t, err)
+			assert.Equal(t, "ServerTasks-29394\n", stdOut.String())
 			assert.Equal(t, "", stdErr.String())
 		}},
 

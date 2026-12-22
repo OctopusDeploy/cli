@@ -76,8 +76,13 @@ func releaseCreate(octopus *client.Client, space *spaces.Space, input any) error
 	createReleaseParams.GitCommit = params.GitCommit
 	createReleaseParams.GitRef = params.GitReference
 
+	channelName, err := resolveChannelName(octopus, space.ID, params.ProjectName, params.ChannelName)
+	if err != nil {
+		return err
+	}
+
 	createReleaseParams.ReleaseVersion = params.Version
-	createReleaseParams.ChannelIDOrName = params.ChannelName
+	createReleaseParams.ChannelIDOrName = channelName
 
 	createReleaseParams.ReleaseNotes = params.ReleaseNotes
 
@@ -161,6 +166,15 @@ func releaseDeploy(octopus *client.Client, space *spaces.Space, input any) error
 		return errors.New("environment(s) must be specified")
 	}
 
+	environmentNames, err := resolveEnvironmentNames(octopus, space.ID, params.Environments)
+	if err != nil {
+		return err
+	}
+	tenantNames, err := resolveTenantNames(octopus, space.ID, params.Tenants)
+	if err != nil {
+		return err
+	}
+
 	// common properties
 	abstractCmd := deployments.CreateExecutionAbstractCommandV1{
 		SpaceID:                        space.ID,
@@ -205,8 +219,8 @@ func releaseDeploy(octopus *client.Client, space *spaces.Space, input any) error
 		}
 		tenantedCommand := deployments.NewCreateDeploymentTenantedCommandV1(space.ID, params.ProjectName)
 		tenantedCommand.ReleaseVersion = params.ReleaseVersion
-		tenantedCommand.EnvironmentName = params.Environments[0]
-		tenantedCommand.Tenants = params.Tenants
+		tenantedCommand.EnvironmentName = environmentNames[0]
+		tenantedCommand.Tenants = tenantNames
 		tenantedCommand.TenantTags = params.TenantTags
 		tenantedCommand.ForcePackageRedeployment = params.ForcePackageDownload
 		tenantedCommand.UpdateVariableSnapshot = params.UpdateVariables
@@ -221,7 +235,7 @@ func releaseDeploy(octopus *client.Client, space *spaces.Space, input any) error
 	} else {
 		untenantedCommand := deployments.NewCreateDeploymentUntenantedCommandV1(space.ID, params.ProjectName)
 		untenantedCommand.ReleaseVersion = params.ReleaseVersion
-		untenantedCommand.EnvironmentNames = params.Environments
+		untenantedCommand.EnvironmentNames = environmentNames
 		untenantedCommand.ForcePackageRedeployment = params.ForcePackageDownload
 		untenantedCommand.UpdateVariableSnapshot = params.UpdateVariables
 		untenantedCommand.CreateExecutionAbstractCommandV1 = abstractCmd

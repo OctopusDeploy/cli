@@ -236,6 +236,35 @@ func TestRunbookRun_AutomationMode(t *testing.T) {
 			assert.Equal(t, "", stdErr.String())
 		}},
 
+		{"runbook run specifying environment and tenant by ID", func(t *testing.T, api *testutil.MockHttpServer, rootCmd *cobra.Command, stdOut *bytes.Buffer, stdErr *bytes.Buffer) {
+			cmdReceiver := testutil.GoBegin2(func() (*cobra.Command, error) {
+				defer api.Close()
+				rootCmd.SetArgs([]string{"runbook", "run", "--project", "Fire Project", "--runbook", "Provision Database", "--environment", "Environments-12", "--tenant", "Tenants-29"})
+				return rootCmd.ExecuteC()
+			})
+
+			api.ExpectRequest(t, "GET", "/api/").RespondWith(rootResource)
+			api.ExpectRequest(t, "GET", "/api/Spaces-1").RespondWith(rootResource)
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/projects/Fire Project").RespondWithJSON(fixtures.AsServerResponse(fireProject))
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/environments/Environments-12").RespondWith(fixtures.NewEnvironment("Spaces-1", "Environments-12", "dev"))
+			api.ExpectRequest(t, "GET", "/api/Spaces-1/tenants/Tenants-29").RespondWith(fixtures.NewTenant("Spaces-1", "Tenants-29", "Coke"))
+
+			req := api.ExpectRequest(t, "POST", "/api/Spaces-1/runbook-runs/create/v1")
+			requestBody, err := testutil.ReadJson[runbooks.RunbookRunCommandV1](req.Request.Body)
+			assert.Nil(t, err)
+			assert.Equal(t, []string{"dev"}, requestBody.EnvironmentNames)
+			assert.Equal(t, []string{"Coke"}, requestBody.Tenants)
+
+			req.RespondWith(&runbooks.RunbookRunResponseV1{
+				RunbookRunServerTasks: []*runbooks.RunbookRunServerTask{{RunbookRunID: "RunbookRun-203", ServerTaskID: "ServerTasks-29394"}},
+			})
+
+			_, err = testutil.ReceivePair(cmdReceiver)
+			assert.Nil(t, err)
+			assert.Equal(t, "Successfully started 1 runbook run(s)\n", stdOut.String())
+			assert.Equal(t, "", stdErr.String())
+		}},
+
 		{"runbook run specifying project, runbook, env only (bare minimum) assuming tenanted via tags", func(t *testing.T, api *testutil.MockHttpServer, rootCmd *cobra.Command, stdOut *bytes.Buffer, stdErr *bytes.Buffer) {
 			cmdReceiver := testutil.GoBegin2(func() (*cobra.Command, error) {
 				defer api.Close()
